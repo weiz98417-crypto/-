@@ -1,0 +1,21 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(pip list:*)",
+      "Bash(python:*)",
+      "Bash(curl -s http://127.0.0.1:5000/api/health)",
+      "Bash(git:*)",
+      "Bash(netstat -ano)",
+      "Bash(tasklist /FI \"PID eq 15924\")",
+      "Bash(wmic process:*)",
+      "Bash(openspec --help)",
+      "Bash(npx openspec:*)",
+      "Bash(openspec init:*)",
+      "Bash(openspec propose:*)",
+      "Bash(openspec new:*)",
+      "Bash(openspec change:*)",
+      "Bash(openspec instructions:*)",
+      "Bash(openspec validate:*)"
+    ]
+  }
+}
