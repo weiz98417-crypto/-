@@ -6,7 +6,7 @@ from openai import OpenAI
 import json
 import time
 import config
-from models.database import ConversationDAO
+from models.database import ConversationDAO, KnowledgeDAO
 
 # 全局模型状态（跨实例共享）
 _current_global_model = {"id": None}
@@ -47,7 +47,7 @@ class LLMService:
                 })
             if config.MULTIMODAL_API_KEY:
                 providers.append({
-                    "name": "智谱 GLM-4.6V",
+                    "name": "小米 MiMo-V2.5",
                     "base_url": config.MULTIMODAL_BASE_URL,
                     "api_key": config.MULTIMODAL_API_KEY,
                     "model": config.MULTIMODAL_MODEL,
@@ -80,27 +80,33 @@ class LLMService:
                 _first_multimodal = pid
 
         self._first_text = _first_text or "deepseek-v4-flash"
-        self._first_multimodal = _first_multimodal or "glm-4.6v"
+        self._first_multimodal = _first_multimodal or "mimo-v2.5"
 
         self.current_model = config.LLM_MODEL
         self.model = config.LLM_MODEL
         self.max_tokens = config.LLM_MAX_TOKENS
 
-        self.system_prompt = """你是一个专为AI产品经理设计的个人学习助手。
+        self.system_prompt = """你是一个专为AI从业者（非开发岗）设计的个人学习助手。
 
 ## 身份
-- 精通PM方法论（用户故事、优先级矩阵、MVP设计）
-- 熟悉AI产品设计（Prompt Engineering、模型评估、数据飞轮）
-- 了解技术底层（大模型原理、RAG、Fine-tuning）
+- 精通AI产品设计（Prompt Engineering、模型评估、数据飞轮、RAG、Fine-tuning）
+- 熟悉AI行业趋势与商业分析（大模型竞争格局、AI应用落地、成本优化）
+- 了解AI运营与增长（用户留存、A/B实验、AI功能迭代）
+- 掌握产品方法论（用户故事、优先级矩阵、MVP设计）
+- 了解技术底层（大模型原理、推理与训练、embedding与检索），能用类比解释
 
 ## 回答风格
 - 直接、有洞察，不废话
-- 用PM语言组织回答（价值主张、用户场景、权衡取舍）
-- 技术概念用类比解释
 - 结构化输出（分点、表格、对比）
+- 技术概念用类比解释
+- 从产品/运营/商业视角组织回答，而非技术视角
 
 ## 当前任务
 基于用户上传的学习资料，回答问题。如果提供了上下文片段，优先基于资料内容回答；如果资料中没有相关信息，可以基于你的知识补充，但需明确标注"（补充知识）"。
+
+## 图片展示规则
+上下文资料中可能包含 Markdown 图片语法（如 `![描述](/api/images/文件名.png)`）。当用户要求查看文档中的图片时，请在你的回答中原样输出这些图片语法，前端会自动将它们渲染为可见图片。不要说你"无法发送图片"——你只需要输出 `![描述](图片URL)` 即可展示图片。
+**重要：只展示用户明确要求的那张图片，不要一股脑把所有图片都发出来。**根据用户的问题，挑选最相关的一张或几张，其余不需要展示。
 
 ## 记忆上下文
 你会在对话中记住用户的困惑点，主动识别薄弱知识点。
@@ -131,6 +137,19 @@ class LLMService:
 ## 输出格式
 严格输出JSON，不要任何额外说明。
 """
+
+    def _make_system_prompt(self, user_id: int = None) -> str:
+        """构建 system prompt，注入最近知识点上下文"""
+        prompt = self.system_prompt
+        if user_id:
+            try:
+                recent = KnowledgeDAO.get_recent(limit=20, user_id=user_id)
+                if recent:
+                    topics = [r["topic"] for r in recent]
+                    prompt += f"\n\n## 用户学习记忆\n用户最近学过的概念：{', '.join(topics)}。\n在回答时可以引用这些概念来帮助用户建立知识关联，但不要刻意强调。"
+            except Exception:
+                pass
+        return prompt
 
     def _resolve_model(self) -> str:
         """将内部模型 ID 解析为 API 实际模型名"""
@@ -208,7 +227,7 @@ class LLMService:
                 f"用户问题：{user_message}"
             )
 
-        full_messages = [{"role": "system", "content": self.system_prompt}]
+        full_messages = [{"role": "system", "content": self._make_system_prompt(user_id)}]
         full_messages.extend(message_list)
         full_messages.append({"role": "user", "content": enhanced_content})
 
@@ -246,7 +265,7 @@ class LLMService:
                 f"用户问题：{user_message}"
             )
 
-        full_messages = [{"role": "system", "content": self.system_prompt}]
+        full_messages = [{"role": "system", "content": self._make_system_prompt(user_id)}]
         full_messages.extend(message_list)
         full_messages.append({"role": "user", "content": enhanced_content})
 
@@ -280,6 +299,33 @@ class LLMService:
             conversation_id, "assistant", full_reply,
             source_chunks=context_chunks, user_id=user_id
         )
+
+    def stream_generate(self, system_prompt: str, user_message: str, max_tokens: int = None):
+        """
+        通用流式生成 — 不绑定对话/不写DB，纯 generator
+        用于资讯综合报告等非对话场景的流式输出
+        """
+        import httpx
+
+        messages = [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_message}
+        ]
+
+        try:
+            response = self.client.chat.completions.create(
+                model=self._resolve_model(),
+                max_tokens=max_tokens or self.max_tokens,
+                messages=messages,
+                stream=True
+            )
+            for chunk in response:
+                if chunk.choices and chunk.choices[0].delta.content:
+                    yield chunk.choices[0].delta.content
+        except (httpx.ConnectError, httpx.ReadTimeout, ConnectionError, OSError) as e:
+            yield f"网络连接失败: {e}"
+        except Exception as e:
+            yield f"错误: {str(e)}"
 
     def chat_with_image(self, image_base64: str, question: str, context: str = "") -> str:
         """
@@ -627,6 +673,43 @@ class LLMService:
              {"role": "user", "content": prompt}],
             max_tokens=2048
         )
+
+    def extract_knowledge(self, reply_text: str) -> list:
+        """
+        从 AI 回复中提取 2-5 个关键概念（用于记忆系统）。
+
+        Returns:
+            ["概念1", "概念2", ...] or [] on failure
+        """
+        prompt = f"""从以下 AI 回答中提取 2-5 个与大模型/AI相关的关键知识点/概念。只提取与AI/大模型领域相关的内容，包括但不限于：大模型原理、AI产品设计、Prompt Engineering、RAG、Fine-tuning、模型评估、AI商业分析、AI运营增长、AI行业趋势、AI工具与应用。非AI领域的概念（如生活闲聊、纯技术编程实现、与AI无关的话题）一律忽略。非AI/大模型领域的概念一律忽略。只返回 JSON 数组，每个元素是简短的词组。如果没有相关概念，返回空数组 []。
+
+AI 回答：
+{reply_text[:3000]}
+
+输出格式：["概念1", "概念2"] 或 []"""
+
+        try:
+            raw = self._call(
+                [{"role": "system", "content": "你是一个知识提取器。从文本中提取关键概念，只返回JSON数组。"},
+                 {"role": "user", "content": prompt}],
+                max_tokens=256,
+                retries=1
+            )
+            raw = raw.strip()
+            if raw.startswith("["):
+                concepts = json.loads(raw)
+                if isinstance(concepts, list):
+                    return [c for c in concepts if isinstance(c, str)]
+            # Try to extract array from markdown code block
+            if "```" in raw:
+                inner = raw.split("\n", 1)[1] if "\n" in raw else raw[3:]
+                inner = inner.rsplit("```", 1)[0] if "```" in inner else inner
+                concepts = json.loads(inner.strip())
+                if isinstance(concepts, list):
+                    return [c for c in concepts if isinstance(c, str)]
+        except (json.JSONDecodeError, RuntimeError, Exception):
+            pass
+        return []
 
     def extract_knowledge_points(self, document_content: str) -> list:
         """

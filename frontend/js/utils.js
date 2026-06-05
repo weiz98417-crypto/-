@@ -39,7 +39,10 @@ export function showToast(message, type = 'info') {
 export function renderMarkdown(text) {
   if (!text) return '';
   return text
+    .replace(/\r\n/g, '\n').replace(/\r/g, '\n')
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/(?:^.+\|.+\n)+(?:^[-:| ]+\n)(?:^.+\|.+\n?)+/gm, tableBlock => renderTable(tableBlock))
+    .replace(/!\[([^\]]*)\]\(([^)]+)\)/g, '<img src=\"$2\" alt=\"$1\" style=\"max-width:100%;margin:12px 0;border:1px solid var(--border)\">')
     .replace(/^### (.+)$/gm, '<h3>$1</h3>')
     .replace(/^## (.+)$/gm, '<h2>$1</h2>')
     .replace(/^# (.+)$/gm, '<h1>$1</h1>')
@@ -47,7 +50,25 @@ export function renderMarkdown(text) {
     .replace(/\*(.+?)\*/g, '<em>$1</em>')
     .replace(/`(.+?)`/g, '<code>$1</code>')
     .replace(/^- (.+)$/gm, '<li>$1</li>')
+    .replace(/^\* (.+)$/gm, '<li>$1</li>')
     .replace(/\n/g, '<br>');
+}
+
+function renderTable(block) {
+  const lines = block.trim().split('\n');
+  if (lines.length < 2) return block;
+
+  const parseRow = line =>
+    line.replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+
+  const header = parseRow(lines[0]);
+  // skip separator line (lines[1])
+  const body = lines.slice(2).map(parseRow);
+
+  const thead = `<thead><tr>${header.map(h => `<th>${h}</th>`).join('')}</tr></thead>`;
+  const tbody = `<tbody>${body.map(row => `<tr>${row.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody>`;
+
+  return `<table class="md-table">${thead}${tbody}</table>\n`;
 }
 
 export function escapeHtml(str) {
