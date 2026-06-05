@@ -31,8 +31,11 @@ export function renderReportPage() {
         <div style="padding-bottom:20px">
           <button id="generateBtn" class="btn btn-primary">
             <span id="genBtnText">生成报告</span>
-            <span id="genSpinner" class="spinner hidden"></span>
           </button>
+          <div id="genProgress" class="progress-bar-wrap hidden">
+            <div class="progress-bar-track"><div class="progress-bar-fill"></div></div>
+            <span class="progress-bar-label">准备中...</span>
+          </div>
         </div>
       </div>
       <div id="reportResult" class="mt-3"></div>
@@ -57,10 +60,10 @@ export function renderReportPage() {
 
 async function generateReport() {
   const type = document.getElementById('reportType').value;
-  const genBtn = document.getElementById('genBtnText');
-  const spinner = document.getElementById('genSpinner');
-  genBtn.classList.add('hidden');
-  spinner.classList.remove('hidden');
+  const genBtn = document.getElementById('generateBtn');
+  const progressWrap = document.getElementById('genProgress');
+  const progressFill = progressWrap.querySelector('.progress-bar-fill');
+  const progressLabel = progressWrap.querySelector('.progress-bar-label');
 
   let body = {};
   if (type === 'custom') {
@@ -68,20 +71,51 @@ async function generateReport() {
     body.week_end = document.getElementById('weekEnd').value;
     if (!body.week_start || !body.week_end) {
       showToast('请选择日期范围', 'error');
-      genBtn.classList.remove('hidden');
-      spinner.classList.add('hidden');
       return;
     }
   }
 
+  // ── Progress bar animation ──
+  genBtn.classList.add('hidden');
+  progressWrap.classList.remove('hidden');
+
+  const stages = ['收集学习数据...', '分析知识点...', '生成报告...', '整理排版...'];
+  let stageIdx = 0;
+  const stageTimer = setInterval(() => {
+    if (stageIdx < stages.length) progressLabel.textContent = stages[stageIdx++];
+  }, 2500);
+
+  let progress = 0;
+  const progressTimer = setInterval(() => {
+    if (progress < 30) {
+      progress += 3;  // fast start
+    } else if (progress < 85) {
+      progress += 0.8; // slow crawl
+    }
+    progressFill.style.width = Math.min(progress, 90) + '%';
+  }, 200);
+
   try {
     const data = await api.post('/reports/generate', body);
+    // Jump to 100%
+    clearInterval(stageTimer);
+    clearInterval(progressTimer);
+    progressFill.style.width = '100%';
+    progressLabel.textContent = '完成 ✓';
+    setTimeout(() => progressWrap.classList.add('hidden'), 600);
+
     if (data && data.content) {
       document.getElementById('reportResult').innerHTML = `
-        <div class="report-content">${renderMarkdown(data.content)}</div>
-        ${data.id ? `<div class="mt-2"><button class="btn btn-primary btn-sm download-report" data-id="${data.id}">下载报告 (Markdown)</button></div>` : ''}
+        <div class="report-result-wrapper">
+          <button class="report-close-btn" title="收起报告">×</button>
+          <div class="report-content">${renderMarkdown(data.content)}</div>
+          ${data.id ? `<div class="mt-2"><button class="btn btn-primary btn-sm download-report" data-id="${data.id}">下载报告 (Markdown)</button></div>` : ''}
+        </div>
       `;
       document.getElementById('reportResult').scrollIntoView({ behavior: 'smooth' });
+      document.querySelector('.report-close-btn')?.addEventListener('click', () => {
+        document.getElementById('reportResult').innerHTML = '';
+      });
       document.querySelector('.download-report')?.addEventListener('click', e => {
         api.download(`/reports/${e.target.dataset.id}/download`);
       });
@@ -89,10 +123,11 @@ async function generateReport() {
       loadHistory();
     }
   } catch (e) {
+    clearInterval(stageTimer);
+    clearInterval(progressTimer);
     showToast(`生成失败: ${e.message}`, 'error');
   }
   genBtn.classList.remove('hidden');
-  spinner.classList.add('hidden');
 }
 
 async function loadHistory() {
@@ -106,7 +141,10 @@ async function loadHistory() {
             <span style="font-weight:600;font-family:var(--font-display)">
               ${(r.week_start || '').slice(0, 10)} — ${(r.week_end || '').slice(0, 10)}
             </span>
-            <span class="expander-arrow">+</span>
+            <span style="display:flex;align-items:center;gap:12px">
+              <button class="report-delete-btn" data-id="${r.id}" title="删除报告">×</button>
+              <span class="expander-arrow">+</span>
+            </span>
           </div>
           <div class="expander-body">
             <p class="text-sm text-secondary">学习 ${r.total_study_time || 0} 分钟 · 提问 ${r.total_questions || 0} 次 · ${r.documents_studied || 0} 篇文档</p>
@@ -116,7 +154,23 @@ async function loadHistory() {
         </div>
       `).join('');
       el.querySelectorAll('.expander-header').forEach(h => {
-        h.addEventListener('click', () => h.parentElement.classList.toggle('open'));
+        h.addEventListener('click', e => {
+          if (e.target.classList.contains('report-delete-btn')) return;
+          h.parentElement.classList.toggle('open');
+        });
+      });
+      el.querySelectorAll('.report-delete-btn').forEach(btn => {
+        btn.addEventListener('click', async e => {
+          e.stopPropagation();
+          if (!confirm('确定要删除该报告吗？')) return;
+          try {
+            await api.delete(`/reports/${btn.dataset.id}`);
+            loadHistory();
+            showToast('报告已删除', 'info');
+          } catch (err) {
+            showToast('删除失败', 'error');
+          }
+        });
       });
       el.querySelectorAll('.download-history').forEach(btn => {
         btn.addEventListener('click', e => {

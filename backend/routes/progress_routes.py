@@ -111,6 +111,25 @@ def get_report(report_id):
     return jsonify(dict(row))
 
 
+@progress_bp.route("/api/reports/<int:report_id>", methods=["DELETE"])
+@require_auth
+def delete_report(report_id):
+    import os
+    # Get file_path before deleting
+    conn = get_db()
+    row = conn.execute("SELECT file_path FROM weekly_reports WHERE id = ? AND user_id = ?",
+                       (report_id, g.user_id)).fetchone()
+    if not row:
+        conn.close()
+        return jsonify({"error": "报告不存在"}), 404
+    # Delete file if exists
+    if row["file_path"] and os.path.exists(row["file_path"]):
+        os.remove(row["file_path"])
+    conn.close()
+    ReportDAO.delete(report_id, user_id=g.user_id)
+    return jsonify({"deleted": True})
+
+
 @progress_bp.route("/api/knowledge/mastery", methods=["GET"])
 @require_auth
 def get_knowledge_mastery():
