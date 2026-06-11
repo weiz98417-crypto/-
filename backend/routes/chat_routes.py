@@ -130,6 +130,24 @@ def update_conversation_title(conv_id):
     return jsonify({"status": "updated"})
 
 
+@chat_bp.route("/api/knowledge/extract", methods=["POST"])
+@require_auth
+def extract_knowledge():
+    """对话完成后异步提取知识点，存入 knowledge_points"""
+    data = request.get_json(silent=True) or {}
+    reply_text = data.get("reply_text", "")
+    if not reply_text:
+        return jsonify({"extracted": 0})
+
+    try:
+        concepts = llm_service.extract_knowledge(reply_text)
+        for concept in concepts:
+            KnowledgeDAO.upsert(None, concept, mastery="learning", user_id=g.user_id)
+        return jsonify({"extracted": len(concepts)})
+    except Exception:
+        return jsonify({"extracted": 0})
+
+
 @chat_bp.route("/api/practice/generate", methods=["POST"])
 @require_auth
 def generate_practice():

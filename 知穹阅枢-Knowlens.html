@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>知穹阅枢 · Knowlens — 非技术背景 AI 从业者的 RAG 增强个人学习助手</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --ink-50: #f5f3ff;
+    --ink-100: #ede9fe;
+    --ink-200: #ddd6fe;
+    --ink-400: #a78bfa;
+    --ink-500: #8b5cf6;
+    --ink-600: #7c3aed;
+    --ink-700: #6d28d9;
+    --ink-800: #5b21b6;
+    --ink-900: #4c1d95;
+    --amber-50: #fffbeb;
+    --amber-100: #fef3c7;
+    --amber-400: #fbbf24;
+    --amber-500: #f59e0b;
+    --amber-600: #d97706;
+    --teal-50: #f0fdfa;
+    --teal-500: #14b8a6;
+    --teal-600: #0d9488;
+    --gray-50: #f9fafb;
+    --gray-100: #f3f4f6;
+    --gray-200: #e5e7eb;
+    --gray-300: #d1d5db;
+    --gray-400: #9ca3af;
+    --gray-500: #6b7280;
+    --gray-600: #4b5563;
+    --gray-700: #374151;
+    --gray-800: #1f2937;
+    --gray-900: #111827;
+    --green-50: #f0fdf4;
+    --green-500: #22c55e;
+    --green-600: #16a34a;
+    --red-50: #fef2f2;
+    --red-500: #ef4444;
+    --rose-50: #fff1f2;
+    --rose-500: #f43f5e;
+    --sky-50: #f0f9ff;
+    --sky-500: #0ea5e9;
+    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    --font-mono: "SF Mono", "Cascadia Code", "Fira Code", "Consolas", monospace;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background: linear-gradient(160deg, #f5f3ff 0%, #ede9fe 25%, #ddd6fe 50%, #ede9fe 75%, #f5f3ff 100%);
+    color: var(--gray-800);
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    min-height: 100vh;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 40px 20px;
+  }
+
+  .card {
+    max-width: 1000px;
+    width: 100%;
+    background: #fff;
+    border-radius: 18px;
+    box-shadow: 0 4px 24px rgba(0,0,0,.06), 0 1px 4px rgba(0,0,0,.04);
+    overflow: hidden;
+    margin: 0 auto;
+  }
+
+  /* ── Header ──────────────────────────── */
+  .card-header {
+    background: linear-gradient(135deg, #4c1d95 0%, #5b21b6 25%, #6d28d9 55%, #7c3aed 100%);
+    padding: 40px 48px;
+    color: #fff;
+    position: relative;
+    overflow: hidden;
+  }
+  .card-header::after {
+    content: '';
+    position: absolute;
+    top: -30%; right: -10%;
+    width: 50%; height: 160%;
+    background: radial-gradient(ellipse at center, rgba(167,139,250,.25) 0%, transparent 60%);
+    pointer-events: none;
+  }
+  .card-header .tag {
+    display: inline-block;
+    padding: 4px 14px;
+    border-radius: 14px;
+    background: rgba(255,255,255,.2);
+    backdrop-filter: blur(6px);
+    font-size: 12px; font-weight: 600;
+    letter-spacing: .04em;
+    margin-bottom: 16px;
+    position: relative; z-index: 1;
+  }
+  .card-header h1 {
+    font-size: 32px; font-weight: 800;
+    letter-spacing: -.01em;
+    margin-bottom: 8px;
+    position: relative; z-index: 1;
+  }
+  .card-header .subtitle {
+    font-size: 14px; opacity: .85;
+    line-height: 1.7; max-width: 680px;
+    position: relative; z-index: 1;
+  }
+
+  /* ── Body ────────────────────────────── */
+  .card-body { padding: 40px 48px; }
+
+  .section { margin-bottom: 36px; }
+  .section:last-child { margin-bottom: 0; }
+
+  .section-head {
+    display: flex; align-items: center; gap: 12px;
+    margin-bottom: 16px;
+  }
+  .section-icon {
+    width: 38px; height: 38px;
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 17px; flex-shrink: 0;
+  }
+  .section-head h2 {
+    font-size: 18px; font-weight: 750; color: var(--gray-900);
+  }
+
+  .divider {
+    border: none; border-top: 1px solid var(--gray-200);
+    margin: 32px 0;
+  }
+
+  /* ── 项目简介 ──────────────────────── */
+  .intro-text {
+    font-size: 14px; color: var(--gray-600); line-height: 1.85;
+    margin-bottom: 18px;
+  }
+  .intro-text p {
+    margin-bottom: 14px;
+    text-indent: 2em;
+  }
+  .intro-text p:last-child { margin-bottom: 0; }
+  .intro-text strong { color: var(--ink-600); }
+
+  .intro-highlights {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+  }
+  .intro-highlight {
+    background: var(--ink-50);
+    border-radius: 10px;
+    padding: 16px;
+    text-align: center;
+  }
+  .intro-highlight .val {
+    font-size: 22px; font-weight: 800; color: var(--ink-600);
+    letter-spacing: -.01em;
+  }
+  .intro-highlight .label {
+    font-size: 12px; color: var(--gray-500); margin-top: 2px;
+  }
+
+  /* ── 架构图 ──────────────────────────── */
+  .arch-flow {
+    background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+    border: 1px solid var(--gray-200);
+    border-radius: 14px;
+    padding: 32px 24px 24px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+  }
+  .arch-row {
+    display: flex;
+    align-items: stretch;
+    justify-content: center;
+    gap: 0;
+    width: 100%;
+  }
+  .arch-node {
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    text-align: center;
+    border-radius: 10px;
+    padding: 10px 14px;
+    transition: transform .15s, box-shadow .15s;
+  }
+  .arch-node:hover { transform: translateY(-1px); }
+  .arch-node-main {
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    text-align: center;
+    border-radius: 12px;
+    padding: 14px 28px;
+    transition: transform .15s, box-shadow .15s;
+  }
+  .arch-node-main:hover { transform: translateY(-1px); }
+
+  .arch-node.source {
+    background: #fff; border: 1.5px dashed var(--gray-300);
+    min-width: 280px;
+  }
+  .arch-node.source .name { font-size: 13px; font-weight: 700; color: var(--gray-700); }
+  .arch-node.source .sub  { font-size: 11px; color: var(--gray-400); margin-top: 1px; }
+
+  .arch-node-main.gateway {
+    background: linear-gradient(135deg, #6d28d9, #7c3aed);
+    color: #fff; box-shadow: 0 2px 12px rgba(124,58,237,.25);
+    min-width: 400px;
+  }
+  .arch-node-main.gateway .name { font-size: 14px; font-weight: 750; }
+  .arch-node-main.gateway .sub  { font-size: 11px; opacity: .8; margin-top: 3px; line-height: 1.5; }
+
+  .arch-node-main.rag-core {
+    background: linear-gradient(135deg, #7c3aed, #8b5cf6);
+    color: #fff; box-shadow: 0 2px 12px rgba(124,58,237,.2);
+    min-width: 460px;
+  }
+  .arch-node-main.rag-core .name { font-size: 14px; font-weight: 750; }
+  .arch-node-main.rag-core .sub  { font-size: 11px; opacity: .8; margin-top: 3px; line-height: 1.5; }
+
+  .arch-node.skill {
+    background: #fff;
+    border: 1.5px solid var(--amber-500);
+    box-shadow: 0 1px 4px rgba(245,158,11,.12);
+    min-width: 100px; flex: 1; max-width: 120px;
+  }
+  .arch-node.skill .name { font-size: 11px; font-weight: 750; color: var(--amber-600); line-height: 1.2; }
+  .arch-node.skill .sub  { font-size: 10px; color: var(--gray-400); margin-top: 2px; }
+
+  .arch-node.engine {
+    background: #fff;
+    border: 1.5px solid var(--teal-500);
+    box-shadow: 0 1px 4px rgba(20,184,166,.1);
+    min-width: 110px; flex: 1; max-width: 140px;
+    padding: 12px 10px;
+  }
+  .arch-node.engine .name { font-size: 11px; font-weight: 750; color: var(--teal-600); line-height: 1.3; }
+  .arch-node.engine .sub  { font-size: 10px; color: var(--gray-400); margin-top: 3px; line-height: 1.4; }
+
+  .arch-bar.tools {
+    background: #faf5ff; border: 1px solid #e9d5ff;
+    border-radius: 10px; padding: 10px 20px;
+    display: flex; gap: 16px; align-items: center;
+  }
+  .arch-bar.tools .label { font-size: 11px; font-weight: 700; color: #7c3aed; margin-right: 4px; }
+  .arch-bar.tools .item { font-size: 11px; color: var(--gray-600); }
+
+  .arch-bar.storage {
+    background: #fff1f2; border: 1px solid #fecdd3;
+    border-radius: 10px; padding: 10px 20px;
+    display: flex; gap: 16px; align-items: center;
+  }
+  .arch-bar.storage .label { font-size: 11px; font-weight: 700; color: #e11d48; margin-right: 4px; }
+  .arch-bar.storage .item { font-size: 11px; color: var(--gray-600); }
+
+  .arch-bar.rss {
+    background: #f0f9ff; border: 1px solid #bae6fd;
+    border-radius: 10px; padding: 10px 20px;
+    display: flex; gap: 16px; align-items: center;
+  }
+  .arch-bar.rss .label { font-size: 11px; font-weight: 700; color: #0284c7; margin-right: 4px; }
+  .arch-bar.rss .item { font-size: 11px; color: var(--gray-600); }
+
+  .arch-connector {
+    display: flex; flex-direction: column;
+    align-items: center; padding: 6px 0;
+  }
+  .arch-connector .line { width: 2px; height: 16px; background: var(--gray-300); border-radius: 1px; }
+  .arch-connector .arrow {
+    width: 0; height: 0;
+    border-left: 6px solid transparent;
+    border-right: 6px solid transparent;
+    border-top: 7px solid var(--gray-300);
+  }
+  .arch-connector .dot  {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--gray-300);
+  }
+  .arch-row-gap { height: 4px; }
+
+  /* ── 技术栈 ──────────────────────────── */
+  .tech-categories { display: grid; gap: 16px; }
+  .tech-cat-title {
+    font-size: 12px; font-weight: 700; color: var(--gray-400);
+    text-transform: uppercase; letter-spacing: .06em;
+    margin-bottom: 8px;
+  }
+  .tech-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+  .tech-tag {
+    padding: 6px 14px;
+    border-radius: 16px;
+    font-size: 13px; font-weight: 600;
+    background: var(--gray-50);
+    border: 1px solid var(--gray-200);
+    color: var(--gray-700);
+    transition: border-color .15s;
+  }
+  .tech-tag:hover { border-color: var(--ink-400); }
+
+  /* ── 学习收获 ───────────────────────── */
+  .learn-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+  }
+  .learn-item {
+    padding: 14px 16px;
+    border-radius: 10px;
+    background: var(--gray-50);
+    border-left: 3px solid var(--ink-400);
+  }
+  .learn-item h4 {
+    font-size: 13px; font-weight: 700; color: var(--gray-800);
+    margin-bottom: 4px;
+  }
+  .learn-item p {
+    font-size: 12px; color: var(--gray-500); line-height: 1.6;
+  }
+
+  /* ── 项目包含 ────────────────────────── */
+  .include-blocks { display: grid; gap: 12px; }
+  .include-block {
+    background: var(--gray-50);
+    border-radius: 10px;
+    padding: 16px 20px;
+  }
+  .include-block-head {
+    display: flex; align-items: center; gap: 10px;
+    margin-bottom: 8px;
+  }
+  .include-block-count {
+    width: 30px; height: 30px; border-radius: 7px;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 13px; font-weight: 800; flex-shrink: 0;
+  }
+  .include-block h4 { font-size: 14px; font-weight: 700; color: var(--gray-800); }
+  .include-block .detail {
+    font-size: 12px; color: var(--gray-500); line-height: 1.65;
+    margin-left: 40px;
+  }
+  .include-block .detail code {
+    font-family: var(--font-mono);
+    background: var(--gray-200);
+    padding: 1px 6px; border-radius: 3px;
+    font-size: 11px; color: var(--gray-700);
+  }
+
+  @media (max-width: 700px) {
+    .card-header { padding: 28px 24px; }
+    .card-body { padding: 24px; }
+    .intro-highlights { grid-template-columns: repeat(2, 1fr); }
+    .learn-grid { grid-template-columns: 1fr; }
+    .arch-node-main.gateway,
+    .arch-node-main.rag-core { min-width: auto; width: 100%; }
+    .arch-node.skill { min-width: 60px; padding: 8px 6px; }
+    .arch-node.skill .name { font-size: 9px; }
+    .arch-bar.tools, .arch-bar.storage, .arch-bar.rss { flex-wrap: wrap; gap: 8px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="card">
+
+  <!-- ═══ Header ═══ -->
+  <div class="card-header">
+    <div class="tag">AI-Native · 非技术岗 · 知识工程</div>
+    <h1>知穹阅枢 · Knowlens</h1>
+    <p class="subtitle">面向非技术背景 AI 从业者的 RAG 增强个人学习助手——不需要写一行代码。拖拽上传文档即可问答，AI 自动出题测评掌握度，五级知识追踪帮你看见成长，14 源行业资讯聚合让信息不再碎片化。覆盖「输入—理解—测评—追踪—扩展」的完整学习闭环。</p>
+  </div>
+
+  <!-- ═══ Body ═══ -->
+  <div class="card-body">
+
+    <!-- ── 项目简介 ────────────────────── -->
+    <div class="section">
+      <div class="section-head">
+        <div class="section-icon" style="background:var(--ink-50);color:var(--ink-600);">&#9679;</div>
+        <h2>项目简介</h2>
+      </div>
+      <div class="intro-text">
+        <p>非技术背景的 AI 从业者——产品、设计、运营、市场、管理层——每天要消化大量行业信息：技术文档、竞品报告、学术论文、资讯快讯。这些资料看过就忘，真正要用时找不到、记不住、串不起来。更尴尬的是，市面上的 AI 学习工具几乎都要求你会写代码。<strong>知穹阅枢把门槛降到零——拖拽上传就能问答，把碎片资料变成可检索、可问答、可追踪的结构化知识资产</strong>。</p>
+
+        <p>它的核心是一个<strong> RAG（检索增强生成）引擎</strong>：上传任何格式的文档（PDF / PPTX / DOCX / MD / 图片），系统自动解析分块、向量化存入 ChromaDB。提问时，引擎从你的个人知识库中语义检索最相关上下文，结合 LLM 生成有依据的回答——<strong>不是"AI 随便说说"，而是基于你上传的资料给出可溯源的答案</strong>。多模态场景下，PPTX 中嵌入的图片会被提取并用视觉模型分析，图文混排地融入对话。</p>
+
+        <p>系统还接入了 <strong>多 LLM Provider 架构</strong>——支持 DeepSeek、通义千问、智谱 GLM 等多种模型热切换，通过设置页管理 API Key，按任务自动选择最优模型。AI 资讯模块聚合了 14 个行业 RSS 源（机器之心、量子位、ArXiv、Hacker News……），批量抓取后由 LLM 自动生成主题聚类综合报告。<strong>本质上这是一套完整的知识工程流水线——从内容采集、到语义索引、到智能问答、到掌握度追踪。</strong></p>
+      </div>
+      <div class="intro-highlights">
+        <div class="intro-highlight">
+          <div class="val">RAG</div>
+          <div class="label">检索增强生成</div>
+        </div>
+        <div class="intro-highlight">
+          <div class="val">5 种</div>
+          <div class="label">文档格式支持</div>
+        </div>
+        <div class="intro-highlight">
+          <div class="val">7 个</div>
+          <div class="label">功能页面模块</div>
+        </div>
+        <div class="intro-highlight">
+          <div class="val">14 源</div>
+          <div class="label">行业资讯聚合</div>
+        </div>
+      </div>
+    </div>
+
+    <hr class="divider">
+
+    <!-- ── 架构图 ──────────────────────── -->
+    <div class="section">
+      <div class="section-head">
+        <div class="section-icon" style="background:var(--amber-50);color:var(--amber-600);">&equiv;</div>
+        <h2>系统架构</h2>
+      </div>
+      <div class="arch-flow">
+
+        <div class="arch-node source">
+          <span class="name">用户入口</span>
+          <span class="sub">Web SPA &nbsp;·&nbsp; 暖色杂志风 UI &nbsp;·&nbsp; Hash 路由 &nbsp;·&nbsp; ES Module 按需加载</span>
+        </div>
+
+        <div class="arch-connector"><div class="dot"></div><div class="line"></div><div class="arrow"></div></div>
+
+        <div class="arch-node-main gateway">
+          <span class="name">Flask API Gateway 网关</span>
+          <span class="sub">JWT 认证 &nbsp;·&nbsp; 6 个 Blueprint 路由模块 &nbsp;·&nbsp; SSE 流式通道 &nbsp;·&nbsp; ThreadPoolExecutor 异步任务</span>
+        </div>
+
+        <div class="arch-connector"><div class="dot"></div><div class="line"></div><div class="arrow"></div></div>
+
+        <div class="arch-node-main rag-core">
+          <span class="name">RAG 检索增强生成核心</span>
+          <span class="sub">文档解析 → 语义分块 → 向量化 → ChromaDB 索引 → 语义检索 → LLM 生成 &nbsp;·&nbsp; 知识点提取 &nbsp;·&nbsp; 分层记忆</span>
+        </div>
+
+        <div class="arch-connector"><div class="dot"></div><div class="line"></div><div class="arrow"></div></div>
+
+        <!-- Feature Modules Row 1 -->
+        <div class="arch-row" style="gap:8px">
+          <div class="arch-node skill">
+            <span class="name">AI 对话</span>
+            <span class="sub">RAG + SSE 流式</span>
+          </div>
+          <div class="arch-node skill">
+            <span class="name">资料库</span>
+            <span class="sub">多模态文档管理</span>
+          </div>
+          <div class="arch-node skill">
+            <span class="name">AI 测评</span>
+            <span class="sub">自适应出题评判</span>
+          </div>
+          <div class="arch-node skill">
+            <span class="name">进度追踪</span>
+            <span class="sub">五级掌握度体系</span>
+          </div>
+        </div>
+
+        <div class="arch-row-gap"></div>
+
+        <!-- Feature Modules Row 2 -->
+        <div class="arch-row" style="gap:8px">
+          <div class="arch-node skill">
+            <span class="name">学习报告</span>
+            <span class="sub">周报自动生成</span>
+          </div>
+          <div class="arch-node skill">
+            <span class="name">资讯追踪</span>
+            <span class="sub">14 源 + 综合报告</span>
+          </div>
+          <div class="arch-node skill">
+            <span class="name">知识记忆</span>
+            <span class="sub">知识点自动提取</span>
+          </div>
+          <div class="arch-node skill">
+            <span class="name">多 Provider</span>
+            <span class="sub">LLM 热切换路由</span>
+          </div>
+        </div>
+
+        <div class="arch-connector"><div class="dot"></div><div class="line"></div><div class="arrow"></div></div>
+
+        <!-- Processing Engines -->
+        <div class="arch-row" style="gap:8px">
+          <div class="arch-node engine">
+            <span class="name">文档解析引擎</span>
+            <span class="sub">PyMuPDF · python-pptx<br>python-docx · 图片Base64</span>
+          </div>
+          <div class="arch-node engine">
+            <span class="name">多模态分析</span>
+            <span class="sub">GLM-4.6V 图片理解<br>PPTX 图文混排提取</span>
+          </div>
+          <div class="arch-node engine">
+            <span class="name">语义检索引擎</span>
+            <span class="sub">ChromaDB 余弦距离<br>百炼 Embedding v4</span>
+          </div>
+          <div class="arch-node engine">
+            <span class="name">知识点提取器</span>
+            <span class="sub">文档解析时 / 对话后<br>双阶段自动提取</span>
+          </div>
+        </div>
+
+        <div class="arch-connector"><div class="dot"></div><div class="line"></div><div class="arrow"></div></div>
+
+        <div class="arch-bar tools">
+          <span class="label">智能工具</span>
+          <span class="item">Mermaid 图表渲染</span>
+          <span style="color:var(--gray-300)">·</span>
+          <span class="item">KaTeX 数学公式</span>
+          <span style="color:var(--gray-300)">·</span>
+          <span class="item">highlight.js 代码高亮</span>
+          <span style="color:var(--gray-300)">·</span>
+          <span class="item">ECharts 学习热力图</span>
+        </div>
+
+        <div class="arch-connector"><div class="dot"></div><div class="line"></div><div class="arrow"></div></div>
+
+        <div class="arch-bar storage">
+          <span class="label">数据层</span>
+          <span class="item">SQLite WAL 模式 (14 张表)</span>
+          <span style="color:var(--gray-300)">·</span>
+          <span class="item">ChromaDB 向量库</span>
+          <span style="color:var(--gray-300)">·</span>
+          <span class="item">文件系统 (upload/images/reports)</span>
+        </div>
+
+        <div class="arch-connector"><div class="dot"></div><div class="line"></div><div class="arrow"></div></div>
+
+        <div class="arch-bar rss">
+          <span class="label">资讯源</span>
+          <span class="item">机器之心</span>
+          <span style="color:var(--gray-300)">·</span>
+          <span class="item">量子位</span>
+          <span style="color:var(--gray-300)">·</span>
+          <span class="item">36氪</span>
+          <span style="color:var(--gray-300)">·</span>
+          <span class="item">虎嗅</span>
+          <span style="color:var(--gray-300)">·</span>
+          <span class="item">ArXiv</span>
+          <span style="color:var(--gray-300)">·</span>
+          <span class="item">Hacker News</span>
+          <span style="color:var(--gray-300)">·</span>
+          <span class="item">OpenAI Blog</span>
+          <span style="color:var(--gray-300)">·</span>
+          <span class="item">Anthropic Blog</span>
+          <span style="color:var(--gray-300)">·</span>
+          <span class="item">+6 更多</span>
+        </div>
+
+      </div>
+    </div>
+
+    <hr class="divider">
+
+    <!-- ── 技术栈 ──────────────────────── -->
+    <div class="section">
+      <div class="section-head">
+        <div class="section-icon" style="background:var(--amber-50);color:var(--amber-600);">&lt;/&gt;</div>
+        <h2>技术栈</h2>
+      </div>
+      <div class="tech-categories">
+        <div class="tech-cat">
+          <div class="tech-cat-title">后端 &amp; 框架</div>
+          <div class="tech-tags">
+            <span class="tech-tag">Python Flask 3.1</span>
+            <span class="tech-tag">Blueprint 模块化</span>
+            <span class="tech-tag">ThreadPoolExecutor</span>
+            <span class="tech-tag">PyJWT 认证</span>
+            <span class="tech-tag">Python Logging</span>
+          </div>
+        </div>
+        <div class="tech-cat">
+          <div class="tech-cat-title">AI &amp; LLM</div>
+          <div class="tech-tags">
+            <span class="tech-tag">DeepSeek V4 Flash</span>
+            <span class="tech-tag">通义千问 qwen-turbo</span>
+            <span class="tech-tag">智谱 GLM-4.6V (多模态)</span>
+            <span class="tech-tag">OpenAI SDK (多 Provider)</span>
+            <span class="tech-tag">ChromaDB 向量检索</span>
+          </div>
+        </div>
+        <div class="tech-cat">
+          <div class="tech-cat-title">文档处理</div>
+          <div class="tech-tags">
+            <span class="tech-tag">PyMuPDF (PDF)</span>
+            <span class="tech-tag">python-pptx (PPTX+图片)</span>
+            <span class="tech-tag">python-docx (DOCX)</span>
+            <span class="tech-tag">递归语义分块算法</span>
+            <span class="tech-tag">Base64 多模态编码</span>
+          </div>
+        </div>
+        <div class="tech-cat">
+          <div class="tech-cat-title">向量化与嵌入</div>
+          <div class="tech-tags">
+            <span class="tech-tag">阿里百炼 Embedding v4</span>
+            <span class="tech-tag">all-MiniLM-L6-v2 (本地)</span>
+            <span class="tech-tag">ChromaDB 余弦相似度</span>
+            <span class="tech-tag">HF_HUB_OFFLINE 离线</span>
+          </div>
+        </div>
+        <div class="tech-cat">
+          <div class="tech-cat-title">前端</div>
+          <div class="tech-tags">
+            <span class="tech-tag">原生 HTML/CSS/JS (零框架)</span>
+            <span class="tech-tag">Hash SPA 路由</span>
+            <span class="tech-tag">ES Module 按需加载</span>
+            <span class="tech-tag">ECharts 5.5 可视化</span>
+            <span class="tech-tag">SSE 流式对话</span>
+          </div>
+        </div>
+        <div class="tech-cat">
+          <div class="tech-cat-title">资讯采集与渲染</div>
+          <div class="tech-tags">
+            <span class="tech-tag">BeautifulSoup + feedparser</span>
+            <span class="tech-tag">Mermaid 图表渲染</span>
+            <span class="tech-tag">KaTeX + mhchem</span>
+            <span class="tech-tag">highlight.js</span>
+            <span class="tech-tag">Bodoni Moda 标题字体</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <hr class="divider">
+
+    <!-- ── 学习收获 ────────────────────── -->
+    <div class="section">
+      <div class="section-head">
+        <div class="section-icon" style="background:var(--green-50);color:var(--green-600);">&#9830;</div>
+        <h2>学习收获</h2>
+      </div>
+      <div class="learn-grid">
+        <div class="learn-item">
+          <h4>RAG 检索增强生成全链路</h4>
+          <p>从文档解析、语义分块、Embedding 向量化、ChromaDB 索引构建，到语义检索、上下文注入、LLM 生成——完整理解 RAG 系统的每个环节和工程取舍，包括递归分块算法如何平衡语义完整性与 chunk 大小。</p>
+        </div>
+        <div class="learn-item">
+          <h4>多模态 LLM 应用架构</h4>
+          <p>文本模型（DeepSeek）与视觉模型（GLM-4.6V）协同工作：PPTX 图片提取后用视觉模型描述，再以 Markdown 图片语法嵌入文本上下文，实现图文混排的对话体验——理解多模态在真实产品中如何落地。</p>
+        </div>
+        <div class="learn-item">
+          <h4>多 Provider 策略模式</h4>
+          <p>通过统一的 LLM 服务抽象层支持 DeepSeek / 通义千问 / 智谱 GLM 等多种模型热切换，按文本/多模态任务自动路由，前端设置页管理 API Key——理解 LLM 应用如何避免供应商锁定并最大化性价比。</p>
+        </div>
+        <div class="learn-item">
+          <h4>知识点记忆与用户画像</h4>
+          <p>双阶段知识点提取（文档解析时 + 对话完成后），五级掌握度递进体系（L0-L4），学习热力图与环形图可视化——理解如何为 AI 学习产品构建"学生模型"，让系统知道用户已经学了什么、掌握到什么程度。</p>
+        </div>
+        <div class="learn-item">
+          <h4>SSE 流式对话与异步管线</h4>
+          <p>Server-Sent Events 实现 LLM 逐 token 流式输出，流式完成后触发后处理管线（Mermaid 图表渲染 + highlight.js 代码高亮 + 来源标注 + 知识点提取）——理解流式架构的前后端协作模式。</p>
+        </div>
+        <div class="learn-item">
+          <h4>零框架 SPA 前端架构</h4>
+          <p>纯 HTML/CSS/JS 构建单页应用：Hash 路由、ES Module 动态导入（7 个页面按需加载）、SSE 流式处理、ECharts 可视化、Markdown 自定义渲染——在不引入 React/Vue 的情况下工程化组织前端代码。</p>
+        </div>
+        <div class="learn-item">
+          <h4>AI 自适应测评系统</h4>
+          <p>基于用户知识库内容自动出题（单选/判断/简答，三级难度分布），LLM 优先评判 + 本地规则降级兜底，评分后自动更新知识点掌握度——理解 AI 应用中"LLM 为主 + 规则兜底"的可靠性设计模式。</p>
+        </div>
+        <div class="learn-item">
+          <h4>资讯聚合与 AI 摘要</h4>
+          <p>14 个行业 RSS 源批量抓取 → 两阶段处理（先存原文不调 LLM 控成本，再统一触发流式综合报告生成）→ LLM 主题聚类 + 摘要生成——理解信息聚合产品的成本控制与批量处理架构。</p>
+        </div>
+      </div>
+    </div>
+
+    <hr class="divider">
+
+    <!-- ── 项目包含 ────────────────────── -->
+    <div class="section">
+      <div class="section-head">
+        <div class="section-icon" style="background:var(--rose-50);color:var(--rose-500);">&#9636;</div>
+        <h2>项目包含</h2>
+      </div>
+      <div class="include-blocks">
+
+        <div class="include-block">
+          <div class="include-block-head">
+            <span class="include-block-count" style="background:var(--ink-50);color:var(--ink-600);">1</span>
+            <h4>系统架构 — RAG 检索增强生成核心</h4>
+          </div>
+          <div class="detail">
+            用户入口 → Flask API Gateway（JWT 认证 + 6 Blueprint 路由）→ RAG 核心（文档解析·语义分块·向量化·ChromaDB·语义检索·LLM 生成）→ 7 个功能模块 → 数据层（SQLite 14 表 + ChromaDB + 文件系统）——完整的学习知识工程架构。
+          </div>
+        </div>
+
+        <div class="include-block">
+          <div class="include-block-head">
+            <span class="include-block-count" style="background:var(--amber-50);color:var(--amber-600);">6</span>
+            <h4>后端 Blueprint 路由模块 + SSE 流式端点</h4>
+          </div>
+          <div class="detail">
+            认证路由（注册/登录/Token/设置）、对话路由（CRUD + SSE 流式 + 知识点提取 + 练习题生成）、文档路由（上传/列表/详情/删除/重新解析/进度轮询）、测评路由（AI 出题/评判/评分/历史）、进度路由（掌握度/热力图/知识点）、报告路由（生成/查看/下载/删除）、资讯路由（URL 导入/RSS 管理/流式综合报告/趋势分析）。
+          </div>
+        </div>
+
+        <div class="include-block">
+          <div class="include-block-head">
+            <span class="include-block-count" style="background:var(--green-50);color:var(--green-600);">6</span>
+            <h4>后端服务层（业务逻辑 + LLM 编排）</h4>
+          </div>
+          <div class="detail">
+            <code>claude_service.py</code>（多 Provider 路由器，753 行，策略模式抽象 DeepSeek/千问/GLM 三种 LLM）· <code>document_service.py</code>（异步解析分块向量化 + 级联删除）· <code>document_parser.py</code>（PDF/PPTX/DOCX/MD/TXT + PPTX 图文提取 + 递归语义分块）· <code>vector_store.py</code>（ChromaDB 单例封装 + 百炼 Embedding API）· <code>news_service.py</code>（RSS 抓取/HTML 解析/LLM 摘要/综合报告，735 行）· <code>report_service.py</code>（周报数据收集 + LLM 生成）。
+          </div>
+        </div>
+
+        <div class="include-block">
+          <div class="include-block-head">
+            <span class="include-block-count" style="background:var(--red-50);color:var(--red-500);">14</span>
+            <h4>数据库表 + 9 个 DAO 数据访问类</h4>
+          </div>
+          <div class="detail">
+            users、user_settings、documents、document_chunks、conversations、messages、learning_progress、study_sessions、knowledge_points、weekly_reports、assessments、assessment_questions、news_articles、rss_sources——SQLite WAL 模式，外键约束，9 个 DAO 类按表封装数据操作，user_id 全量隔离多用户。
+          </div>
+        </div>
+
+        <div class="include-block">
+          <div class="include-block-head">
+            <span class="include-block-count" style="background:var(--sky-50);color:var(--sky-500);">7</span>
+            <h4>前端 SPA 页面（暖色杂志风 UI）</h4>
+          </div>
+          <div class="detail">
+            对话页（RAG 流式 + 杂志封面空状态 + 历史侧栏 + Mermaid/highlight.js 后处理）· 资料库（拖拽上传 + 文档列表 + 异步进度轮询 + 详情面板）· 测评页（AI 出题/选择/评分反馈/历史记录）· 进度页（环形图 + 90 天热力图 + 五级掌握度 + 薄弱知识点）· 报告页（周报生成/进度条动画/Markdown 预览/下载删除）· 资讯页（URL 导入/RSS 管理/流式综合报告/全屏阅读）· 设置页（模型切换/Provider 配置/API Key 掩码管理）。
+          </div>
+        </div>
+
+        <div class="include-block">
+          <div class="include-block-head">
+            <span class="include-block-count" style="background:var(--ink-50);color:var(--ink-600);">5</span>
+            <h4>文档格式支持 + 多模态图片理解</h4>
+          </div>
+          <div class="detail">
+            PDF（PyMuPDF 提取文本）· PPTX（python-pptx 提取文本 + 嵌入图片 → 多模态视觉模型描述 → Markdown 图文混排）· DOCX（python-docx 提取段落）· MD/TXT（直接读取）· 图片格式 JPG/PNG/WEBP/GIF/BMP（Base64 编码 → GLM-4.6V 视觉分析）。所有文本经递归语义分块算法切分后向量化存入 ChromaDB。
+          </div>
+        </div>
+
+        <div class="include-block">
+          <div class="include-block-head">
+            <span class="include-block-count" style="background:var(--amber-50);color:var(--amber-600);">5</span>
+            <h4>五级知识掌握度体系 + 学习追踪</h4>
+          </div>
+          <div class="detail">
+            L0 未接触（灰）→ L1 入门（琥珀）→ L2 熟悉（蓝）→ L3 精通（绿）→ L4 专家（紫）。递进条件：测评次数 ≥1/2/3 且分数 ≥60/80/90。双阶段知识提取（文档解析时 + 对话后），knowledge_points 表跟踪 encounter_count 和 correct_count，系统 prompt 注入用户已学概念。ECharts 环形图 + 90 天热力图可视化。
+          </div>
+        </div>
+
+        <div class="include-block">
+          <div class="include-block-head">
+            <span class="include-block-count" style="background:var(--green-50);color:var(--green-600);">14</span>
+            <h4>行业资讯源 + AI 综合报告</h4>
+          </div>
+          <div class="detail">
+            预制 14 个 RSS 源（机器之心、量子位、36氪、虎嗅、雷锋网、极客公园、少数派、ArXiv、TechCrunch、The Verge、Hacker News、VentureBeat、OpenAI Blog、Anthropic Blog）。两阶段批量处理：先抓取原文不调 LLM（控成本），后统一触发流式综合报告——LLM 自动阅读所有文章并生成主题聚类摘要报告。
+          </div>
+        </div>
+
+        <div class="include-block">
+          <div class="include-block-head">
+            <span class="include-block-count" style="background:var(--rose-50);color:var(--rose-500);">159</span>
+            <h4>测试套件（DAO 层 + 单元测试）</h4>
+          </div>
+          <div class="detail">
+            9 个 DAO 类的完整单元测试覆盖：UserDAO（创建/查询/更新/删除）、DocumentDAO（CRUD + 级联删除 + 用户隔离）、ConversationDAO（CRUD + 消息关联）、KnowledgeDAO（知识点 CRUD + 掌握度更新）、AssessmentDAO（测评与题目关联）、ReportDAO 等，验证数据库操作与多用户数据隔离逻辑。
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+  </div>
+</div>
+
+</body>
+</html>

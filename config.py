@@ -31,7 +31,7 @@ LLM_MAX_TOKENS = int(os.getenv("LLM_MAX_TOKENS", "4096"))
 # ── LLM：多模态模型（视觉理解）──
 MULTIMODAL_API_KEY = os.getenv("MULTIMODAL_API_KEY", "")
 MULTIMODAL_BASE_URL = os.getenv("MULTIMODAL_BASE_URL", "https://open.bigmodel.cn/api/paas/v4")
-MULTIMODAL_MODEL = os.getenv("MULTIMODAL_MODEL", "glm-4.6v")
+MULTIMODAL_MODEL = os.getenv("MULTIMODAL_MODEL", "mimo-v2.5")
 
 # ── 模型提供商（JSON 数组）──
 # 格式: [{"name":"DeepSeek","base_url":"...","api_key":"sk-...","model":"deepseek-v4-flash","type":"text"}, ...]
@@ -104,11 +104,10 @@ if not DATABASE_PATH.is_absolute():
 CHUNK_SIZE = int(os.getenv("CHUNK_SIZE", "500"))
 CHUNK_OVERLAP = int(os.getenv("CHUNK_OVERLAP", "50"))
 
-# Embedding 模型：优先使用本地目录（离线），其次在线下载
-_LOCAL_MINI_LM = BASE_DIR / "embedding_model" / "all-MiniLM-L6-v2"
-_LOCAL_BGE = BASE_DIR / "embedding_model" / "bge-small-zh-v1.5"
-_DEFAULT_EMBEDDING = str(_LOCAL_BGE) if _LOCAL_BGE.exists() else (str(_LOCAL_MINI_LM) if _LOCAL_MINI_LM.exists() else "all-MiniLM-L6-v2")
-EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", _DEFAULT_EMBEDDING)
+# ── Embedding 模型：阿里百炼 text-embedding-v4（OpenAI 兼容接口）──
+EMBEDDING_API_KEY = os.getenv("EMBEDDING_API_KEY", "")
+EMBEDDING_BASE_URL = os.getenv("EMBEDDING_BASE_URL", "https://dashscope.aliyuncs.com/compatible-mode/v1")
+EMBEDDING_MODEL_NAME = os.getenv("EMBEDDING_MODEL_NAME", "text-embedding-v4")
 
 # 确保目录存在
 for d in [UPLOAD_DIR, VECTOR_DB_DIR, REPORT_DIR, DATA_DIR]:
@@ -116,3 +115,4 @@ for d in [UPLOAD_DIR, VECTOR_DB_DIR, REPORT_DIR, DATA_DIR]:
 
 # 每周报告生成时间（周几，0=周一）
 REPORT_WEEKDAY = int(os.getenv("REPORT_WEEKDAY", "0"))
+NEWS_FETCH_TIMEOUT = int(os.getenv("NEWS_FETCH_TIMEOUT", "15"))

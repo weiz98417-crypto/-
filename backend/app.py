@@ -5,8 +5,10 @@ import sys
 import os
 from pathlib import Path
 
-# 确保项目根目录在路径中
+# 确保项目根目录和backend目录都在路径中
 project_root = Path(__file__).parent.parent
+backend_dir = Path(__file__).parent
+sys.path.insert(0, str(backend_dir))
 sys.path.insert(0, str(project_root))
 
 from flask import Flask, jsonify, send_from_directory, request
@@ -23,6 +25,7 @@ from routes.chat_routes import chat_bp
 from routes.progress_routes import progress_bp
 from routes.quiz_routes import quiz_bp
 from routes.auth_routes import auth_bp
+from routes.news_routes import news_bp
 
 
 def create_app():
@@ -38,6 +41,7 @@ def create_app():
     app.register_blueprint(chat_bp)
     app.register_blueprint(progress_bp)
     app.register_blueprint(quiz_bp)
+    app.register_blueprint(news_bp)
 
     # 前端静态文件服务
     frontend_dir = project_root / "frontend"
@@ -60,6 +64,11 @@ def create_app():
     # 初始化数据库
     init_db()
     run_migrations()
+
+    # ── 图片服务（PPT 提取的图片）──
+    @app.route("/api/images/<path:filename>")
+    def serve_image(filename):
+        return send_from_directory(project_root / "data" / "images", filename)
 
     # 健康检查
     @app.route("/api/health", methods=["GET"])
@@ -114,7 +123,7 @@ def create_app():
                 })
             if os.getenv("MULTIMODAL_API_KEY"):
                 providers.append({
-                    "name": "智谱 GLM-4.6V",
+                    "name": "小米 MiMo-V2.5",
                     "base_url": os.getenv("MULTIMODAL_BASE_URL", ""),
                     "api_key": os.getenv("MULTIMODAL_API_KEY", ""),
                     "model": os.getenv("MULTIMODAL_MODEL", ""),

@@ -37,20 +37,27 @@ export async function renderProgressPage() {
 
     <div class="divider"></div>
 
-    <h3 class="section-title">知识点掌握详情</h3>
-    <div id="kpList"></div>
-
-    <div class="divider"></div>
-
-    <h3 class="section-title">档案学习进度</h3>
-    <div id="docMasteryList"></div>
-
-    <h3 class="section-title mt-4">需加强的知识点</h3>
-    <div id="weakList"></div>
+    <div class="progress-tabs">
+      <button class="progress-tab active" data-tab="knowledge">知识点掌握详情</button>
+      <button class="progress-tab" data-tab="documents">档案学习进度</button>
+      <button class="progress-tab" data-tab="weak">需加强的知识点</button>
+    </div>
+    <div id="tabContent" class="progress-tab-content"></div>
   `;
+
+  // Tab switching
+  content.querySelectorAll('.progress-tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      content.querySelectorAll('.progress-tab').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      switchTab(tab.dataset.tab);
+    });
+  });
 
   await loadAllData();
 }
+
+let _masteryData = null;
 
 async function loadAllData() {
   try {
@@ -60,11 +67,10 @@ async function loadAllData() {
     ]);
 
     if (masteryData) {
+      _masteryData = masteryData;
       renderStats(masteryData);
       renderRingChart(masteryData);
-      renderKnowledgePoints(masteryData);
-      renderDocMastery(masteryData);
-      renderWeakPoints(masteryData);
+      switchTab('knowledge'); // default tab
     }
     if (calData && calData.calendar) {
       renderHeatmap(calData);
@@ -72,6 +78,14 @@ async function loadAllData() {
   } catch (e) {
     document.getElementById('statsCards').innerHTML = `<p class="text-error">加载失败: ${e.message}</p>`;
   }
+}
+
+function switchTab(tab) {
+  const el = document.getElementById('tabContent');
+  if (!_masteryData) return;
+  if (tab === 'knowledge') renderKnowledgePoints(_masteryData, el);
+  else if (tab === 'documents') renderDocMastery(_masteryData, el);
+  else if (tab === 'weak') renderWeakPoints(_masteryData, el);
 }
 
 function renderStats(d) {
@@ -188,9 +202,9 @@ function renderHeatmap(calData) {
   window.addEventListener('resize', () => chart.resize());
 }
 
-function renderKnowledgePoints(d) {
+function renderKnowledgePoints(d, container) {
   const kps = (d.knowledge_points || []).sort((a, b) => b.level - a.level);
-  const el = document.getElementById('kpList');
+  const el = container || document.getElementById('tabContent');
 
   if (!kps.length) {
     el.innerHTML = '<p class="text-sm text-secondary">暂无知识点数据，完成测评后自动生成</p>';
@@ -212,9 +226,9 @@ function renderKnowledgePoints(d) {
   `).join('');
 }
 
-function renderDocMastery(d) {
+function renderDocMastery(d, container) {
   const docs = d.doc_mastery || [];
-  const el = document.getElementById('docMasteryList');
+  const el = container || document.getElementById('tabContent');
 
   if (!docs.length) {
     el.innerHTML = '<p class="text-sm text-secondary">暂无学习档案</p>';
@@ -244,9 +258,9 @@ function renderDocMastery(d) {
   });
 }
 
-function renderWeakPoints(d) {
+function renderWeakPoints(d, container) {
   const weak = d.weak_points || [];
-  const el = document.getElementById('weakList');
+  const el = container || document.getElementById('tabContent');
   if (!weak.length) {
     el.innerHTML = '<p class="text-sm text-secondary">暂无薄弱知识点，继续保持！</p>';
     return;

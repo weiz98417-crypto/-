@@ -1,14 +1,16 @@
 """
-向量数据库服务 - 使用 ChromaDB 实现本地向量存储与检索
+向量数据库服务 - ChromaDB + 阿里百炼 text-embedding-v4
 """
 import json
+import time
 from typing import List, Tuple, Optional
 from pathlib import Path
+from openai import OpenAI
 import config
 
 
 class VectorStore:
-    """ChromaDB 向量存储封装"""
+    """ChromaDB 向量存储封装，使用百炼 Embedding API"""
 
     _instance = None
 
@@ -22,11 +24,6 @@ class VectorStore:
         if self._initialized:
             return
 
-        # 强制 HuggingFace 离线模式，避免每次初始化都联网
-        import os
-        os.environ.setdefault("HF_HUB_OFFLINE", "1")
-        os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
-
         import chromadb
         from chromadb.config import Settings
 
@@ -34,26 +31,31 @@ class VectorStore:
             path=str(config.VECTOR_DB_DIR),
             settings=Settings(anonymized_telemetry=False)
         )
-        self.embedding_model = config.EMBEDDING_MODEL
-        self._embedding_fn = None
+
+        self.embedding_client = OpenAI(
+            api_key=config.EMBEDDING_API_KEY,
+            base_url=config.EMBEDDING_BASE_URL,
+        )
+        self.embedding_model = config.EMBEDDING_MODEL_NAME
         self._initialized = True
 
-    def _get_embedding_function(self):
-        """延迟加载 embedding 函数（优先 ONNX 加速）"""
-        if self._embedding_fn is None:
-            from sentence_transformers import SentenceTransformer
-            # 尝试 ONNX 加速
+    def _embed(self, texts: List[str]) -> List[List[float]]:
+        """调用百炼 Embedding API，批量向量化。带重试。"""
+        max_retries = 3
+        for attempt in range(max_retries):
             try:
-                model = SentenceTransformer(self.embedding_model, backend="onnx")
-                print(f"[VectorStore] ONNX 加速已启用: {self.embedding_model}")
-            except Exception:
-                model = SentenceTransformer(self.embedding_model)
-                print(f"[VectorStore] 使用 PyTorch 后端: {self.embedding_model}")
-            self._embedding_fn = model.encode
-        return self._embedding_fn
+                resp = self.embedding_client.embeddings.create(
+                    model=self.embedding_model,
+                    input=texts,
+                )
+                return [d.embedding for d in sorted(resp.data, key=lambda x: x.index)]
+            except Exception as e:
+                if attempt < max_retries - 1:
+                    time.sleep(attempt + 1)
+                else:
+                    raise RuntimeError(f"Embedding API 失败: {e}")
 
     def _get_or_create_collection(self, doc_id: int, user_id: int = None):
-        """获取或创建文档对应的 collection（按用户隔离）"""
         if user_id:
             collection_name = f"user_{user_id}_doc_{doc_id}"
         else:
@@ -64,20 +66,14 @@ class VectorStore:
         )
 
     def add_chunks(self, doc_id: int, chunks: List[str], user_id: int = None) -> List[str]:
-        """
-        将文本片段添加到向量数据库
-        """
         if not chunks:
             return []
 
         collection = self._get_or_create_collection(doc_id, user_id)
-        embedding_fn = self._get_embedding_function()
-
-        embeddings = embedding_fn(chunks).tolist()
+        embeddings = self._embed(chunks)
         ids = [f"chunk_{doc_id}_{i}" for i in range(len(chunks))]
         metadatas = [{"doc_id": doc_id, "chunk_index": i, "user_id": user_id} for i in range(len(chunks))]
 
-        # 分批添加（ChromaDB 有批次限制）
         batch_size = 100
         for start in range(0, len(chunks), batch_size):
             end = start + batch_size
@@ -91,11 +87,7 @@ class VectorStore:
         return ids
 
     def search(self, query: str, doc_id: int = None, top_k: int = 5, user_id: int = None) -> List[Tuple[str, float]]:
-        """
-        语义搜索最相关的文本片段
-        """
-        embedding_fn = self._get_embedding_function()
-        query_embedding = embedding_fn([query]).tolist()
+        query_embedding = self._embed([query])
 
         if doc_id:
             collection_name = f"user_{user_id}_doc_{doc_id}" if user_id else f"doc_{doc_id}"
@@ -108,7 +100,6 @@ class VectorStore:
                 n_results=top_k
             )
         else:
-            # 跨该用户所有 collection 搜索
             prefix = f"user_{user_id}_" if user_id else "doc_"
             all_collections = [c for c in self.client.list_collections() if c.name.startswith(prefix)]
             all_results = []
@@ -129,7 +120,6 @@ class VectorStore:
         return [(doc, 1.0 - dist) for doc, dist in zip(documents, distances)]
 
     def _merge_results(self, all_results: list, top_k: int) -> dict:
-        """合并多个 collection 的搜索结果"""
         merged_docs = []
         merged_dists = []
         for result in all_results:
@@ -137,7 +127,6 @@ class VectorStore:
                 merged_docs.extend(result["documents"][0])
                 merged_dists.extend(result.get("distances", [[]])[0])
 
-        # 按距离排序，取 top_k
         paired = sorted(zip(merged_docs, merged_dists), key=lambda x: x[1])
         paired = paired[:top_k]
 
@@ -147,7 +136,6 @@ class VectorStore:
         }
 
     def delete_document(self, doc_id: int, user_id: int = None):
-        """删除文档的所有向量"""
         collection_name = f"user_{user_id}_doc_{doc_id}" if user_id else f"doc_{doc_id}"
         try:
             self.client.delete_collection(collection_name)
@@ -155,7 +143,6 @@ class VectorStore:
             pass
 
     def get_document_count(self, doc_id: int, user_id: int = None) -> int:
-        """获取文档的向量数量"""
         collection_name = f"user_{user_id}_doc_{doc_id}" if user_id else f"doc_{doc_id}"
         try:
             collection = self.client.get_collection(collection_name)

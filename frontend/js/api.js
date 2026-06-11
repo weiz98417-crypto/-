@@ -42,6 +42,10 @@ async function request(endpoint, options = {}) {
     throw new Error('服务器错误');
   }
 
+  if (response.status === 204 || response.headers.get('Content-Length') === '0') {
+    return {};
+  }
+
   return response.json();
 }
 
